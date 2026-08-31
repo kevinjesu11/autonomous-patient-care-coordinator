@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Autonomous Patient Care Coordinator</title>
+<style>
+  :root {
+    --bg: #0b0f14;
+    --panel: #121821;
+    --panel-2: #171f2b;
+    --line: #243040;
+    --text: #e6edf5;
+    --muted: #8ea0b5;
+    --accent: #4ea3ff;
+    --ok: #35c98a;
+    --warn: #f2b544;
+    --bad: #ff5f6d;
+    --emergent: #ff5f6d;
+    --urgent: #f2b544;
+    --semi: #4ea3ff;
+    --routine: #35c98a;
+    --radius: 12px;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+
+  a { color: var(--accent); }
+
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 24px 20px 64px; }
+
+  header { border-bottom: 1px solid var(--line); padding-bottom: 18px; margin-bottom: 22px; }
+  h1 { margin: 0 0 4px; font-size: 22px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); font-size: 13.5px; }
+  .meta { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 8px; }
+
+  .chip {
+    font-size: 11.5px; padding: 3px 9px; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--panel); color: var(--muted);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+
+  .banner {
+    margin: 16px 0 22px; padding: 10px 14px; border-radius: 8px;
+    background: rgba(242,181,68,.09); border: 1px solid rgba(242,181,68,.3);
+    color: #f5d391; font-size: 13px;
+  }
+
+  .grid { display: grid; grid-template-columns: 380px 1fr; gap: 22px; align-items: start; }
+  @media (max-width: 980px) { .grid { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: 18px;
+  }
+  .card + .card { margin-top: 18px; }
+
+  h2 { margin: 0 0 12px; font-size: 13px; text-transform: uppercase;
+       letter-spacing: .08em; color: var(--muted); font-weight: 600; }
+
+  textarea {
+    width: 100%; min-height: 128px; resize: vertical; padding: 11px 12px;
+    background: var(--bg); color: var(--text); border: 1px solid var(--line);
+    border-radius: 8px; font: inherit; font-size: 14px;
+  }
+  textarea:focus, input:focus { outline: none; border-color: var(--accent); }
+
+  input[type=text] {
+    width: 100%; padding: 9px 12px; background: var(--bg); color: var(--text);
+    border: 1px solid var(--line); border-radius: 8px; font: inherit; font-size: 14px;
+  }
+
+  label { display: block; font-size: 12px; color: var(--muted); margin: 12px 0 5px; }
+
+  .samples { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
+  .samples button {
+    font-size: 12px; padding: 5px 10px; border-radius: 999px; cursor: pointer;
+    background: var(--panel-2); border: 1px solid var(--line); color: var(--muted);
+  }
+  .samples button:hover { border-color: var(--accent); color: var(--text); }
+
+  .run {
+    margin-top: 16px; width: 100%; padding: 12px; border: none; cursor: pointer;
+    border-radius: 9px; background: var(--accent); color: #04121f;
+    font-weight: 650; font-size: 14.5px;
+  }
+  .run:disabled { opacity: .5; cursor: not-allowed; }
+
+  /* Pipeline */
+  .pipeline { display: flex; flex-direction: column; gap: 9px; }
+
+  .node {
+    display: grid; grid-template-columns: 26px 1fr auto; gap: 11px;
+    align-items: center; padding: 11px 13px; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--panel-2);
+    transition: border-color .2s, background .2s;
+  }
+  .node.active { border-color: var(--accent); background: rgba(78,163,255,.07); }
+  .node.done   { border-color: rgba(53,201,138,.4); }
+  .node.failed { border-color: rgba(255,95,109,.45); }
+
+  .dot {
+    width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
+    font-size: 11px; font-weight: 700; background: var(--bg);
+    border: 1px solid var(--line); color: var(--muted);
+  }
+  .node.active .dot { border-color: var(--accent); color: var(--accent); }
+  .node.done .dot   { background: var(--ok); border-color: var(--ok); color: #04121f; }
+  .node.failed .dot { background: var(--bad); border-color: var(--bad); color: #1a0508; }
+
+  .node .nm { font-size: 13.5px; font-weight: 600; }
+  .node .ds { font-size: 12px; color: var(--muted); margin-top: 1px; }
+  .node .rt { font-size: 11px; color: var(--muted); font-family: ui-monospace, monospace; }
+
+  .spinner {
+    width: 13px; height: 13px; border: 2px solid var(--line);
+    border-top-color: var(--accent); border-radius: 50%;
+    animation: spin .7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .loopnote {
+    margin: 4px 0 4px 12px; padding: 7px 11px; font-size: 12px;
+    border-left: 2px solid var(--warn); color: var(--warn);
+    background: rgba(242,181,68,.06); border-radius: 0 6px 6px 0;
+  }
+
+  /* Results */
+  .kv { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .pill {
+    padding: 5px 11px; border-radius: 7px; font-size: 12.5px; font-weight: 600;
+    background: var(--panel-2); border: 1px solid var(--line);
+  }
+  .pill.EMERGENT    { color: var(--emergent); border-color: rgba(255,95,109,.45); background: rgba(255,95,109,.1); }
+  .pill.URGENT      { color: var(--urgent);   border-color: rgba(242,181,68,.45); background: rgba(242,181,68,.1); }
+  .pill.SEMI_URGENT { color: var(--semi);     border-color: rgba(78,163,255,.45); background: rgba(78,163,255,.1); }
+  .pill.ROUTINE     { color: var(--routine);  border-color: rgba(53,201,138,.45); background: rgba(53,201,138,.1); }
+
+  .section { margin-top: 16px; }
+  .section h3 {
+    margin: 0 0 7px; font-size: 12px; letter-spacing: .06em;
+    text-transform: uppercase; color: var(--muted); font-weight: 600;
+  }
+  .section ul { margin: 0; padding-left: 19px; }
+  .section li { margin-bottom: 5px; }
+
+  .consid {
+    padding: 10px 12px; border-radius: 8px; background: var(--panel-2);
+    border: 1px solid var(--line); margin-bottom: 8px;
+  }
+  .consid .c-top { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+  .consid b { font-size: 14px; }
+  .conf { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+  .conf.high { color: var(--bad); }
+  .conf.moderate { color: var(--warn); }
+  .consid p { margin: 5px 0 0; font-size: 13px; color: var(--muted); }
+
+  /* Rubric */
+  .rubric { margin-top: 10px; }
+  .rrow { display: grid; grid-template-columns: 150px 1fr 46px; gap: 10px;
+          align-items: center; margin-bottom: 7px; font-size: 12.5px; }
+  .rrow .rname { color: var(--muted); }
+  .bar { height: 7px; border-radius: 99px; background: var(--panel-2); overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: 99px; background: var(--ok); }
+  .rrow .rval { text-align: right; font-family: ui-monospace, monospace; color: var(--muted); }
+
+  .weaks { margin-top: 12px; }
+  .weak {
+    display: flex; gap: 9px; align-items: baseline; font-size: 12.5px;
+    padding: 6px 0; border-top: 1px solid var(--line); color: var(--muted);
+  }
+  .sev {
+    flex-shrink: 0; font-size: 10px; text-transform: uppercase; letter-spacing: .05em;
+    padding: 2px 7px; border-radius: 4px; font-weight: 700;
+  }
+  .sev.major { background: rgba(255,95,109,.16); color: var(--bad); }
+  .sev.minor { background: rgba(242,181,68,.14); color: var(--warn); }
+  .weak b { color: var(--text); font-weight: 600; }
+
+  .score { display: flex; align-items: baseline; gap: 10px; }
+  .score .n { font-size: 34px; font-weight: 700; letter-spacing: -0.02em; }
+  .score .n.pass { color: var(--ok); }
+  .score .n.fail { color: var(--bad); }
+  .score .d { color: var(--muted); font-size: 13px; }
+
+  /* Trace */
+  .trace { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+  .tline { padding: 7px 0; border-bottom: 1px solid var(--line); display: flex; gap: 9px; }
+  .tline:last-child { border-bottom: none; }
+  .tline .ag { color: var(--accent); flex-shrink: 0; }
+  .tline .it { color: var(--muted); flex-shrink: 0; }
+
+  details summary { cursor: pointer; color: var(--muted); font-size: 12px; margin-top: 10px; }
+  pre {
+    background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
+    padding: 12px; overflow-x: auto; font-size: 11.5px; color: var(--muted);
+    max-height: 380px;
+  }
+
+  .err {
+    margin-top: 14px; padding: 11px 13px; border-radius: 8px; font-size: 13px;
+    background: rgba(255,95,109,.1); border: 1px solid rgba(255,95,109,.35); color: #ffb0b6;
+  }
+
+  .empty { color: var(--muted); font-size: 13.5px; padding: 22px 0; text-align: center; }
+
+  footer { margin-top: 34px; padding-top: 16px; border-top: 1px solid var(--line);
+           color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>Autonomous Patient Care Coordinator</h1>
+    <div class="sub">Five specialised agents over one shared state, with a retrieval-grounded diagnosis stage and an evaluator-gated care plan refinement loop.</div>
+    <div class="meta" id="meta"></div>
+  </header>
+
+  <div class="banner">
+    <strong>Clinical decision support demonstration.</strong>
+    This is a student engineering project. It is not a medical device, it does not diagnose,
+    and nothing it outputs should be used to make a real care decision. Do not enter real patient data.
+  </div>
+
+  <div class="grid">
+
+    <!-- LEFT -->
+    <div>
+      <div class="card">
+        <h2>Patient presentation</h2>
+        <textarea id="input" placeholder="Describe the presenting complaint in the patient's own words..."></textarea>
+        <div class="samples" id="samples"></div>
+        <label for="pid">Patient ID</label>
+        <input type="text" id="pid" value="P001">
+        <button class="run" id="run">Run coordination pipeline</button>
+        <div id="error"></div>
+      </div>
+
+      <div class="card">
+        <h2>Pipeline</h2>
+        <div class="pipeline" id="pipeline"></div>
+      </div>
+    </div>
+
+    <!-- RIGHT -->
+    <div>
+      <div class="card" id="results">
+        <h2>Coordination result</h2>
+        <div class="empty">Run the pipeline to see the routing decision, care plan and evaluator verdict.</div>
+      </div>
+
+      <div class="card">
+        <h2>Agent trace</h2>
+        <div class="trace" id="trace"><div class="empty">No agents have run yet.</div></div>
+      </div>
+    </div>
+
+  </div>
+
+  <footer>
+    Multi-agent orchestration · OpenAI structured outputs · FAISS retrieval over a curated triage corpus ·
+    LLM-as-judge quality gate. <a href="/api/docs">API documentation</a>
+  </footer>
+
+</div>
+
+<script>
+const SAMPLES = {
+  "Cardiac": "I've had a heavy pressure in the centre of my chest for about two days. It gets worse when I walk up stairs and eases when I sit down. Yesterday it spread into my left arm and jaw and I broke out in a cold sweat. I'm 58, I smoke, and my father had a heart attack at 60.",
+  "Stroke": "About forty minutes ago the right side of my face suddenly drooped and my right arm went weak. My wife says my speech is slurred. It came on all at once while I was watching television.",
+  "Respiratory": "I've had a cough with green phlegm for five days, a fever, and I get breathless walking to the kitchen. My chest hurts on the right when I breathe in deeply.",
+  "Routine": "I've been feeling a bit more tired than usual for the last month or so. No pain, no fever, no weight loss. I sleep about six hours a night. I'd like to get it checked at some point."
+};
+
+const STEPS = [
+  ["intake",     "PatientIntakeAgent",     "AugmentedPromptAgent — structured intake"],
+  ["diagnosis",  "DiagnosisSupportAgent",  "RAG over FAISS — differential considerations"],
+  ["routing",    "SpecialtyRoutingAgent",  "5 specialties + urgency tier"],
+  ["care_plan",  "CarePlanAgent",          "RAG-grounded care pathway"],
+  ["evaluation", "CareEvaluationAgent",    "LLM rubric — pass ≥ 80/100"]
+];
+
+const CODE = new URLSearchParams(location.search).get("code") || "";
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+let running = false;
+
+// --- setup ------------------------------------------------------------------
+
+$("samples").innerHTML = Object.keys(SAMPLES)
+  .map(k => `<button data-k="${k}">${k}</button>`).join("");
+
+$("samples").onclick = e => {
+  const k = e.target.dataset.k;
+  if (k) $("input").value = SAMPLES[k];
+};
+
+$("input").value = SAMPLES.Cardiac;
+
+renderPipeline({});
+
+fetch("/api/config").then(r => r.json()).then(c => {
+  $("meta").innerHTML = [
+    `model: ${c.model}`,
+    `pass score: ${c.pass_score}/100`,
+    `max iterations: ${c.max_iterations}`,
+    `specialties: ${c.specialties.length}`
+  ].map(t => `<span class="chip">${esc(t)}</span>`).join("");
+}).catch(() => {
+  $("meta").innerHTML = `<span class="chip">API unreachable</span>`;
+});
+
+// --- pipeline rendering -----------------------------------------------------
+
+function renderPipeline(status, loops) {
+  const html = STEPS.map(([key, name, desc], i) => {
+    const st = status[key] || "";
+    const badge = st === "done" ? "✓" : st === "failed" ? "!" : (i + 1);
+    const right = st === "active"
+      ? '<div class="spinner"></div>'
+      : `<span class="rt">${status[key + ":ms"] ? (status[key + ":ms"] / 1000).toFixed(1) + "s" : ""}</span>`;
+
+    return `<div class="node ${st}">
+      <div class="dot">${badge}</div>
+      <div><div class="nm">${name}</div><div class="ds">${desc}</div></div>
+      ${right}
+    </div>`;
+  });
+
+  if (loops && loops.length) {
+    html.push(loops.map(l => `<div class="loopnote">${esc(l)}</div>`).join(""));
+  }
+
+  $("pipeline").innerHTML = html.join("");
+}
+
+// --- run --------------------------------------------------------------------
+
+$("run").onclick = async () => {
+  if (running) return;
+
+  const raw = $("input").value.trim();
+
+  if (raw.length < 10) {
+    $("error").innerHTML = `<div class="err">Please describe the presentation in a little more detail.</div>`;
+    return;
+  }
+
+  running = true;
+  $("run").disabled = true;
+  $("run").textContent = "Running...";
+  $("error").innerHTML = "";
+  $("trace").innerHTML = `<div class="empty">Waiting for the first agent...</div>`;
+  $("results").innerHTML = `<h2>Coordination result</h2><div class="empty">Pipeline in progress...</div>`;
+
+  const status = {};
+  const loops = [];
+  renderPipeline(status, loops);
+
+  try {
+    let res = await post("/api/start", { patient_id: $("pid").value || "P001", raw_input: raw });
+    let state = res.state;
+    let next = res.next_step;
+
+    while (next) {
+      // A repeat visit to care_plan means the evaluator rejected the last draft.
+      if (next === "care_plan" && status.care_plan) {
+        loops.push(`Evaluator scored ${state.evaluation_result.score}/100 — redrafting (iteration ${state.iteration + 1}).`);
+        STEPS.forEach(([k]) => { if (k === "care_plan" || k === "evaluation") delete status[k]; });
+      }
+
+      status[next] = "active";
+      renderPipeline(status, loops);
+
+      const t0 = performance.now();
+      res = await post("/api/step", { step: next, state });
+      state = res.state;
+
+      status[next + ":ms"] = performance.now() - t0;
+      status[next] = (next === "evaluation" && state.evaluation_result && !state.evaluation_result.passed)
+        ? "failed" : "done";
+
+      renderPipeline(status, loops);
+      renderTrace(state);
+      renderResults(state);
+
+      next = res.next_step;
+    }
+
+    renderResults(state, true);
+  } catch (err) {
+    $("error").innerHTML = `<div class="err">${esc(err.message)}</div>`;
+  } finally {
+    running = false;
+    $("run").disabled = false;
+    $("run").textContent = "Run coordination pipeline";
+  }
+};
+
+async function post(url, body) {
+  const r = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...(CODE ? { "x-demo-code": CODE } : {}) },
+    body: JSON.stringify(body)
+  });
+
+  if (!r.ok) {
+    let detail = `Request failed (${r.status})`;
+    try { detail = (await r.json()).detail || detail; } catch (_) {}
+    throw new Error(detail);
+  }
+
+  return r.json();
+}
+
+// --- result rendering -------------------------------------------------------
+
+function renderTrace(state) {
+  if (!state.trace || !state.trace.length) return;
+
+  $("trace").innerHTML = state.trace.map(t =>
+    `<div class="tline"><span class="ag">${esc(t.agent)}</span>` +
+    `<span class="it">i${t.iteration}</span><span>${esc(t.summary)}</span></div>`
+  ).join("");
+}
+
+function renderResults(state, final) {
+  const parts = [`<h2>Coordination result</h2>`];
+
+  if (state.assigned_specialty || state.urgency_tier) {
+    parts.push(`<div class="kv">
+      ${state.urgency_tier ? `<span class="pill ${state.urgency_tier}">${esc(state.urgency_tier.replace("_", " "))}</span>` : ""}
+      ${state.assigned_specialty ? `<span class="pill">${esc(state.assigned_specialty)}</span>` : ""}
+      ${state.care_plan && state.care_plan.physician_referral_required ? `<span class="pill">Physician review required</span>` : ""}
+    </div>`);
+  }
+
+  const s = state.intake_summary;
+  if (s) {
+    parts.push(sec("Intake", `
+      <div><b>${esc(s.chief_complaint)}</b></div>
+      ${s.symptoms.length ? `<div style="margin-top:6px;color:var(--muted);font-size:13px">Symptoms: ${esc(s.symptoms.join(", "))}</div>` : ""}
+      ${s.duration ? `<div style="color:var(--muted);font-size:13px">Duration: ${esc(s.duration)}</div>` : ""}
+      ${s.red_flags.length ? `<div style="margin-top:6px;color:var(--bad);font-size:13px"><b>Red flags:</b> ${esc(s.red_flags.join("; "))}</div>` : ""}
+    `));
+  }
+
+  const d = state.diagnosis_support;
+  if (d && d.considerations.length) {
+    parts.push(sec("Differential considerations", d.considerations.map(c => `
+      <div class="consid">
+        <div class="c-top"><b>${esc(c.condition)}</b><span class="conf ${esc(c.confidence)}">${esc(c.confidence)}</span></div>
+        <p>${esc(c.supporting_evidence)}</p>
+      </div>`).join("")));
+  }
+
+  if (state.routing_decision) {
+    parts.push(sec("Routing rationale",
+      `<div style="font-size:13.5px;color:var(--muted)">${esc(state.routing_decision.rationale)}</div>`));
+  }
+
+  const p = state.care_plan;
+  if (p) {
+    parts.push(sec("Care plan", [
+      list("Immediate next steps", p.immediate_next_steps),
+      list("Recommended assessments", p.recommended_assessments),
+      list("Monitoring", p.monitoring),
+      p.referral ? `<h3>Referral</h3><div style="font-size:13.5px">${esc(p.referral)}</div>` : "",
+      p.follow_up ? `<h3>Follow-up</h3><div style="font-size:13.5px">${esc(p.follow_up)}</div>` : "",
+      list("Safety netting", p.safety_netting)
+    ].join("")));
+  }
+
+  const e = state.evaluation_result;
+  if (e) {
+    parts.push(sec("Evaluator verdict", `
+      <div class="score">
+        <span class="n ${e.passed ? "pass" : "fail"}">${e.score}</span>
+        <span class="d">/ 100 — ${e.passed ? "PASSED" : "REJECTED"} after ${state.iteration} iteration${state.iteration === 1 ? "" : "s"}</span>
+      </div>
+      <div class="rubric">${e.rubric.map(r => `
+        <div class="rrow">
+          <span class="rname">${esc(r.criterion)}</span>
+          <span class="bar"><i style="width:${(r.score / 20) * 100}%;background:${r.score >= 16 ? "var(--ok)" : r.score >= 11 ? "var(--warn)" : "var(--bad)"}"></i></span>
+          <span class="rval">${r.score}/20</span>
+        </div>`).join("")}
+      </div>
+      ${(e.weaknesses && e.weaknesses.length) ? `
+        <div class="weaks">
+          ${e.weaknesses.map(w => `<div class="weak">
+            <span class="sev ${esc(w.severity)}">${esc(w.severity)}</span>
+            <span><b>${esc(w.criterion)}</b> — ${esc(w.issue)}</span>
+          </div>`).join("")}
+        </div>` : ""}
+      ${!e.passed && e.feedback ? `<div style="margin-top:10px;font-size:13px;color:var(--warn)"><b>Feedback to CarePlanAgent:</b> ${esc(e.feedback)}</div>` : ""}
+    `));
+  }
+
+  if (final) {
+    parts.push(`<details><summary>Raw AgentState (JSON)</summary><pre>${esc(JSON.stringify(state, null, 2))}</pre></details>`);
+  }
+
+  $("results").innerHTML = parts.join("");
+}
+
+function sec(title, body) {
+  return `<div class="section"><h3>${esc(title)}</h3>${body}</div>`;
+}
+
+function list(title, items) {
+  if (!items || !items.length) return "";
+  return `<h3>${esc(title)}</h3><ul>${items.map(i => `<li>${esc(i)}</li>`).join("")}</ul>`;
+}
+</script>
+</body>
+</html>
